@@ -1,0 +1,15 @@
+{
+  "_note": "Made-up numbers in USD per million tokens. Put your provider's real prices here.",
+  "sonnet": {
+    "input": 3.0,
+    "output": 15.0,
+    "cache_read": 0.3,
+    "cache_write": 3.75
+  },
+  "haiku": {
+    "input": 1.0,
+    "output": 5.0,
+    "cache_read": 0.1,
+    "cache_write": 1.25
+  }
+}

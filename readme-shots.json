@@ -1,0 +1,41 @@
+{
+  "shots": [
+    {
+      "output": "docs/report.svg",
+      "command": [
+        "agent-usage-meter",
+        "report",
+        "--claude-dir",
+        "examples/claude",
+        "--codex-dir",
+        "examples/codex",
+        "--tz",
+        "utc",
+        "--prices",
+        "examples/prices.example.json"
+      ],
+      "cols": 100,
+      "show": "agent-usage-meter report --prices prices.json"
+    },
+    {
+      "output": "docs/check.svg",
+      "command": [
+        "agent-usage-meter",
+        "check",
+        "--claude-dir",
+        "examples/claude",
+        "--codex-dir",
+        "examples/codex",
+        "--tz",
+        "utc",
+        "--on",
+        "2026-11-02",
+        "--max-tokens",
+        "100000"
+      ],
+      "expect_exit": 1,
+      "cols": 100,
+      "show": "agent-usage-meter check --max-tokens 100000"
+    }
+  ]
+}
