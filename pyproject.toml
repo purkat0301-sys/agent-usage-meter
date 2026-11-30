@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-usage-meter"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline report of tokens, sessions and (your own) prices from Claude Code and Codex CLI session logs, with a budget check for cron and CI. Zero dependencies."
 readme = "README.md"
 license = { file = "LICENSE" }

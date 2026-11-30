@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -20,6 +21,8 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--tz", default="local", help="local (default), utc, or an offset such as +08:00; decides which day an event belongs to")
     p.add_argument("--project", help="only projects whose name contains this text")
     p.add_argument("--prices", type=Path, metavar="FILE", help="JSON file with your own prices (USD per million tokens); enables cost")
+    p.add_argument("--watch", nargs="?", type=int, const=60, metavar="SECONDS",
+                   help="re-read the logs and print again every SECONDS (default 60, minimum 5) until Ctrl-C")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,6 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--on", metavar="YYYY-MM-DD", help="the day (or the month containing it); default: today in --tz")
     c.add_argument("--max-tokens", type=int, metavar="N", help="limit on total tokens (input + cache + output)")
     c.add_argument("--max-cost", type=float, metavar="USD", help="limit on cost; needs --prices")
+    c.add_argument("--stop-when-over", action="store_true", help="with --watch: stop and exit 1 the first time a limit is passed")
     return p
 
 
@@ -64,6 +68,36 @@ def _load(args, parser):
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.watch is None:
+        if getattr(args, "stop_when_over", False):
+            parser.error("--stop-when-over needs --watch")
+        return _once(args, parser)
+    if args.watch < 5:
+        parser.error("--watch needs at least 5 seconds")
+    return _watch(args, parser)
+
+
+def _watch(args, parser) -> int:
+    """Run one round, wait, repeat. Logs are read again every round, so new sessions show up."""
+    clear = args.cmd == "report" and args.format == "table" and sys.stdout.isatty()
+    code = 0
+    try:
+        while True:
+            if clear:
+                print("\033[H\033[2J", end="")
+            if args.cmd == "report":
+                stamp = datetime.now(rp.parse_tz(args.tz)).strftime("%Y-%m-%d %H:%M:%S")
+                print(f"updated {stamp} (--tz {args.tz}), next in {args.watch}s; Ctrl-C to stop", file=sys.stderr)
+            code = _once(args, parser)
+            if code == 2 or (args.cmd == "check" and code == 1 and args.stop_when_over):
+                return code
+            sys.stdout.flush()
+            time.sleep(args.watch)
+    except KeyboardInterrupt:
+        return 1 if args.cmd == "check" and code == 1 else 0
+
+
+def _once(args, parser) -> int:
     try:
         tz, scan, records, table = _load(args, parser)
         if args.cmd == "report":
@@ -115,5 +149,6 @@ def _check(args, tz, records, table) -> int:
         over |= bad
         note = " (lower bound, some models have no price)" if t.unpriced_tokens else ""
         parts.append(f"${t.cost:,.2f}{note} (limit ${args.max_cost:,.2f}){' OVER' if bad else ''}")
-    print(f"{label}: " + "; ".join(parts) + ("" if over else "  OK"))
+    stamp = f"[{datetime.now(tz).strftime('%H:%M:%S')}] " if args.watch else ""
+    print(f"{stamp}{label}: " + "; ".join(parts) + ("" if over else "  OK"))
     return 1 if over else 0
