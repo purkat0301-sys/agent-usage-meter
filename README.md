@@ -72,11 +72,20 @@ agent-usage-meter check --max-tokens 5000000                    # today, exit 1 
 agent-usage-meter check --period month --max-cost 150 --prices prices.json
 ```
 
+### Keep it on screen
+
+```bash
+agent-usage-meter report --watch              # re-read the logs and reprint every 60 s
+agent-usage-meter check --watch 300 --max-tokens 5000000 --stop-when-over && notify-send "token budget passed"
+```
+
+`--watch [SECONDS]` (minimum 5) works with `report` and `check` and re-reads the log folders every round, so new sessions appear. A table report redraws in place in a terminal; `check` prints one time-stamped line per round. `--stop-when-over` ends the watch with exit `1` the first time a limit is passed. Ctrl-C stops it.
+
 Exit codes: `0` within limits (or a report was printed), `1` over a limit, `2` bad arguments, unreadable prices file or no log folders found.
 
 ## What is checked, and what is not
 
-- 62 tests cover both readers, de-duplication, delta handling for Codex totals, time zones, price matching, every output format and the exit codes. CI runs them on Python 3.10 to 3.13 and also runs the commands above on the sample logs.
+- 65 tests cover both readers, de-duplication, delta handling for Codex totals, time zones, price matching, every output format, `--watch` and the exit codes. CI runs them on Python 3.10 to 3.13 and also runs the commands above on the sample logs.
 - **Honest caveat:** both log formats are internal to the agents and are not a documented contract. I wrote the readers from the shapes that public tools and the Codex source tests describe, and tested them on logs generated to match. I had no real Claude Code or Codex logs on the machine where this was built, so please open an issue if your real logs read differently.
 - Codex: `token_count` events hold running totals for a session; the reader turns them into deltas and ignores repeated events. `input_tokens` is treated as including the cached part, and `output_tokens` as including reasoning, because the totals add up that way in the sample from the Codex tests.
 - Cost is tokens times your prices. It does not know about long-context surcharges, batch discounts, 1-hour cache writes, or subscription plans.

@@ -207,4 +207,54 @@ def test_check_today_uses_the_clock(capsys):
 def test_module_and_version(capsys):
     with pytest.raises(SystemExit):
         main(["--version"])
-    assert "agent-usage-meter 0.1.0" in capsys.readouterr().out
+    assert "agent-usage-meter 0.2.0" in capsys.readouterr().out
+
+
+# ---- --watch
+class Rounds:
+    """Stand-in for time.sleep: runs `between` after each round, stops after `n` rounds with Ctrl-C."""
+
+    def __init__(self, n, between=None):
+        self.n, self.between, self.calls = n, between, []
+
+    def __call__(self, seconds):
+        self.calls.append(seconds)
+        if self.between:
+            self.between(len(self.calls))
+        if len(self.calls) >= self.n:
+            raise KeyboardInterrupt
+
+
+def test_watch_rereads_logs_every_round(capsys, monkeypatch, claude_dir):
+    write_jsonl(claude_dir / "p" / "a.jsonl", [claude_line(mid="m1")])
+    add = lambda _n: write_jsonl(claude_dir / "p" / "b.jsonl", [claude_line(mid="m2", session="s2")])  # noqa: E731
+    sleep = Rounds(2, add)
+    monkeypatch.setattr("agent_usage_meter.cli.time.sleep", sleep)
+    code, out, err = run(capsys, "report", "--source", "claude", "--claude-dir", str(claude_dir), "--tz", "utc",
+                         "--format", "csv", "--watch", "30")
+    assert code == 0 and sleep.calls == [30, 30]
+    totals = [ln for ln in out.splitlines() if ln.startswith("total,")]
+    assert totals == ["total,10,100,20,30,160,1", "total,20,200,40,60,320,2"]
+    assert err.count("updated ") == 2 and "next in 30s" in err
+
+
+def test_watch_check_stamps_lines_and_stop_when_over(capsys, monkeypatch):
+    sleep = Rounds(3)
+    monkeypatch.setattr("agent_usage_meter.cli.time.sleep", sleep)
+    base = ["check", "--tz", "utc", "--on", "2026-11-02", *EX, "--watch", "5"]
+    code, out, _ = run(capsys, *base, "--max-tokens", "200000")
+    assert code == 0 and len(out.strip().splitlines()) == 3
+    assert all(ln.startswith("[") and ln.endswith("OK") for ln in out.strip().splitlines())
+    code, out, _ = run(capsys, *base, "--max-tokens", "100000", "--stop-when-over")
+    assert code == 1 and len(out.strip().splitlines()) == 1 and "OVER" in out
+    sleep.calls.clear()
+    code, out, _ = run(capsys, *base, "--max-tokens", "100000")
+    assert code == 1 and len(out.strip().splitlines()) == 3  # Ctrl-C keeps the last status
+
+
+def test_watch_argument_errors(capsys):
+    with pytest.raises(SystemExit):
+        main(["report", *EX, "--watch", "1"])
+    with pytest.raises(SystemExit):
+        main(["check", *EX, "--max-tokens", "5", "--stop-when-over"])
+    assert "--watch" in capsys.readouterr().err
